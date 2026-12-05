@@ -37,3 +37,4 @@ html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none}#game,
 .archive-controls input{min-width:0;max-width:100%}
 .archive-controls button:disabled{opacity:.45}
 #archive-grid{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+.season-select{min-width:0;max-width:65%;padding:6px 8px;border:1px solid #496177;background:#14243b;color:var(--ink);font:inherit}

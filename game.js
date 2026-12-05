@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const memory={};
 const Storage={get(k,fallback=null){try{const v=localStorage.getItem(k);return v===null?fallback:JSON.parse(v);}catch{return memory[k]??fallback;}},set(k,v){memory[k]=v;try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-const options=Object.assign({sound:false,motion:true,lowPower:false,colorblind:false,corrections:true,clearRejected:false,shareLink:false,skin:'gold'},Storage.get('noillirk-settings',{}));
+const options=Object.assign({sound:false,motion:true,lowPower:false,colorblind:false,corrections:true,clearRejected:false,shareLink:false,skin:'gold',practiceSeason:'auto'},Storage.get('noillirk-settings',{}));
 const dateKey=()=>new Date().toISOString().slice(0,10);
 const dayNum=d=>Math.floor(Date.parse(d+'T00:00:00Z')/86400000);
 const firstFlightDay = dayNum('2026-11-20');
@@ -38,7 +38,7 @@ function dailyPool(date) {
   parts.some(p => p.type === 'day' && p.value === '1');
  return isLunarNewYear ? celebrationPacks.find(([key]) => key === 'lunar')[2] : everydayPrompts;
 }
-function start(mode='daily',date=day,pool){clearInterval(tickHandle);World.resetFlight();day=dateKey();if(mode==='daily')date=day;const saved=(mode==='daily'||mode==='archive')?Storage.get('noillirk-v2-'+date):null;const existing=validSaved(saved)?saved:null;session=mode==='daily'&&existing?existing:{version:2,mode,date,indices:mode==='archive'&&existing?[...existing.indices]:pickPrompts(mode==='practice'||mode==='pack'?Math.floor(Math.random()*2147483647):dayNum(date),pool ?? ((mode==='daily'||mode==='archive') ? dailyPool(date) : everydayPrompts)),results:[],phase:'countdown',readyAt:Date.now()+3000,deadline:0};$('modal').close();$('answer').value='';World.setAltitude(score()*10,true);paintHud();lastSecond=-1;if(session.results.length===7&&session.phase==='finished'){finish();return;}if(session.phase==='reveal'||session.phase==='result'){showResult();const plan=revealPlan(),elapsed=Date.now()-session.revealAt,r=session.results.at(-1);if(elapsed<plan.total){World.setAltitude((score()-r.points)*10,true);World.setAltitude(score()*10,false,plan,elapsed);if(session.phase==='result')World.land(elapsed-plan.resultAt);updateJourney();}else{World.setAltitude(score()*10,true,plan);World.land(3000);}}else showPrompt();save();tickHandle=setInterval(tick,100);tick();}
+function start(mode='daily',date=day,pool){clearInterval(tickHandle);day=dateKey();if(mode==='daily')date=day;World.resetFlight(mode==='archive'?date:day,mode==='practice'?options.practiceSeason:undefined);const saved=(mode==='daily'||mode==='archive')?Storage.get('noillirk-v2-'+date):null;const existing=validSaved(saved)?saved:null;session=mode==='daily'&&existing?existing:{version:2,mode,date,indices:mode==='archive'&&existing?[...existing.indices]:pickPrompts(mode==='practice'||mode==='pack'?Math.floor(Math.random()*2147483647):dayNum(date),pool ?? ((mode==='daily'||mode==='archive') ? dailyPool(date) : everydayPrompts)),results:[],phase:'countdown',readyAt:Date.now()+3000,deadline:0};$('modal').close();$('answer').value='';World.setAltitude(score()*10,true);paintHud();lastSecond=-1;if(session.results.length===7&&session.phase==='finished'){finish();return;}if(session.phase==='reveal'||session.phase==='result'){showResult();const plan=revealPlan(),elapsed=Date.now()-session.revealAt,r=session.results.at(-1);if(elapsed<plan.total){World.setAltitude((score()-r.points)*10,true);World.setAltitude(score()*10,false,plan,elapsed);if(session.phase==='result')World.land(elapsed-plan.resultAt);updateJourney();}else{World.setAltitude(score()*10,true,plan);World.land(3000);}}else showPrompt();save();tickHandle=setInterval(tick,100);tick();}
 function showPrompt(){setState('play');$('game').classList.remove('gilding');const n=session.results.length,p=bank[session.indices[n]];$('prompt-number').textContent=`PROMPT ${n+1} OF 7`;$('question').textContent=p.q;$('feedback').textContent='';$('answer-form').hidden=session.phase!=='answering';$('countdown').hidden=session.phase!=='countdown';$('answer').disabled=session.phase!=='answering';$('submit').disabled=!$('answer').value.trim();$('prompt-card').classList.remove('reject');if(session.phase==='answering')$('answer').focus();}
 function updateJourney(now=Date.now()){
  const r=session.results.at(-1),plan=revealPlan(),elapsed=now-session.revealAt,base=score()-r.points;
@@ -72,7 +72,7 @@ function showResult(){setState('result');$('game').dataset.revealing=String(sess
 function next(){if(session?.phase!=='result')return;$('game').classList.remove('gilding');paintHud();if(session.results.length===7){session.phase='finished';save();finish();return;}session.phase='countdown';session.readyAt=Date.now()+3000;session.deadline=0;$('answer').value='';lastSecond=-1;save();showPrompt();}
 function rankings(container,p){container.replaceChildren();p.a.forEach((answer,i)=>{let row=document.createElement('div');row.className='rank-row';row.style.setProperty('--rank-color',tier(points(i)).color);let name=document.createElement('span'),pts=document.createElement('span');name.textContent=(i+1)+'. '+answer;pts.textContent=points(i)+' pts';row.append(name,pts);container.append(row);});}
 function toggleRankings(){const open=$('answer-rankings').hidden;$('answer-rankings').hidden=!open;$('ranking-toggle').setAttribute('aria-expanded',String(open));$('ranking-toggle').textContent=open?'HIDE ANSWER RANKINGS':'SHOW ANSWER RANKINGS';if(open)rankings($('answer-rankings'),bank[session.results.at(-1).bankIndex]);}
-function home(){clearInterval(tickHandle);save();setState('home');World.setAltitude(0);$('game').style.setProperty('--accent','var(--pink)');refreshHome();}
+function home(){clearInterval(tickHandle);save();World.resetFlight();setState('home');World.setAltitude(0);$('game').style.setProperty('--accent','var(--pink)');refreshHome();}
 function history(){return Storage.get('noillirk-history',{});}
 function streak(){const h=history();let n=0;for(let i=0;i<366;i++){const d=new Date((dayNum(day)-i)*86400000).toISOString().slice(0,10);if(h[d]!==undefined)n++;else if(i>0)break;}return n;}
 function refreshHome(){day=dateKey();$('flight-id').textContent='FLIGHT #'+(flightNumber(day));$('streak').textContent='STREAK '+streak();const s=Storage.get('noillirk-v2-'+day);$('start').textContent=validSaved(s)?s.phase==='finished'?'VIEW YOUR FLIGHT':'▲ RESUME ASCENT ▲':'▲ BEGIN ASCENT ▲';}
@@ -86,7 +86,36 @@ function toast(text){clearTimeout(toastHandle);toastHandle=setTimeout(()=>$('toa
 function openModal(html){$('modal-content').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
 function menu(){openModal('<p class="eyebrow">NOILLIRK</p><h2>FLIGHT DECK</h2><button class="outline" id="menu-home">DAILY ASCENT</button><button class="outline" id="menu-practice">UNLIMITED FREE FLIGHT</button><button class="outline" id="menu-settings">SETTINGS</button><button class="outline" id="menu-help">HOW TO PLAY</button><p>An independent daily game. Think with the flock.</p>');$('menu-home').onclick=()=>{$('modal').close();home();};$('menu-practice').onclick=()=>start('practice');$('menu-settings').onclick=settings;$('menu-help').onclick=help;}
 function help(){openModal('<p class="eyebrow">THE DAILY ASCENT</p><h2>THINK WITH THE FLOCK</h2><ol><li>Seven prompts. Twenty-five seconds to name one thing.</li><li>The more common your answer, the higher your bird flies.</li><li>Every point lifts you 10 metres. A perfect flight reaches 7,000m.</li><li>Unlisted answers can be retried while the clock runs. Spelling suggestions also use your time.</li><li>One daily flight. Unlimited free flights for practice.</li></ol><p>Rankings are curated estimates. They do not measure live player choices. Closing the game does not pause an active answer timer.</p>');}
-function settings(){openModal('<p class="eyebrow">YOUR FLIGHT</p><h2>SETTINGS</h2><div id="settings-rows"></div>');[['sound','SOUND'],['motion','ANIMATIONS'],['lowPower','LOW-POWER MODE'],['colorblind','COLOURBLIND MODE'],['corrections','SPELLING PREVIEW'],['clearRejected','CLEAR UNLISTED ANSWERS'],['shareLink','INCLUDE SHARE LINK']].forEach(([key,label])=>{const row=document.createElement('div');row.className='modal-row';const txt=document.createElement('span');txt.textContent=label;const b=document.createElement('button');b.textContent=options[key]?'ON':'OFF';b.setAttribute('aria-pressed',String(options[key]));b.onclick=()=>{options[key]=!options[key];b.textContent=options[key]?'ON':'OFF';b.setAttribute('aria-pressed',String(options[key]));applySettings();if(key==='sound')sound('start');};row.append(txt,b);$('settings-rows').append(row);});}
+function settings(){openModal('<p class="eyebrow">YOUR FLIGHT</p><h2>SETTINGS</h2><div id="settings-rows"></div>');[['sound','SOUND'],['motion','ANIMATIONS'],['lowPower','LOW-POWER MODE'],['colorblind','COLOURBLIND MODE'],['corrections','SPELLING PREVIEW'],['clearRejected','CLEAR UNLISTED ANSWERS'],['shareLink','INCLUDE SHARE LINK']].forEach(([key,label])=>{const row=document.createElement('div');row.className='modal-row';const txt=document.createElement('span');txt.textContent=label;const b=document.createElement('button');b.textContent=options[key]?'ON':'OFF';b.setAttribute('aria-pressed',String(options[key]));b.onclick=()=>{options[key]=!options[key];b.textContent=options[key]?'ON':'OFF';b.setAttribute('aria-pressed',String(options[key]));applySettings();if(key==='sound')sound('start');};row.append(txt,b);$('settings-rows').append(row);});
+ if (session?.mode === 'practice' && $('game').dataset.state !== 'home') addPracticeSeasonSetting();
+}
+function addPracticeSeasonSetting() {
+ const row = document.createElement('div');
+ row.className = 'modal-row';
+ const label = document.createElement('label');
+ label.textContent = 'SEASON';
+ label.htmlFor = 'practice-season';
+ const select = document.createElement('select');
+ select.id = 'practice-season';
+ select.className = 'season-select';
+ const choices = [['auto','Automatic (UTC)'],['spring','Spring'],['summer','Summer'],
+  ['autumn','Autumn'],['winter','Winter']];
+ for (const [value, name] of choices) {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = name;
+  select.append(option);
+ }
+ select.value = choices.some(([value]) => value === options.practiceSeason) ? options.practiceSeason : 'auto';
+ select.onchange = () => {
+  if (session?.mode !== 'practice' || $('game').dataset.state === 'home') return;
+  options.practiceSeason = select.value;
+  Storage.set('noillirk-settings',options);
+  World.resetFlight(undefined,select.value);
+ };
+ row.append(label,select);
+ $('settings-rows').append(row);
+}
 function wardrobe(){openModal('<p class="eyebrow">A FRIEND FOR THE FLIGHT</p><h2>CHOOSE YOUR BIRD</h2><div class="bird-choices" id="bird-choices"></div><p>A different coat. The same little optimist.</p>');[['gold','SUNBIRD'],['blue','BLUEBIRD'],['rose','ROSEFINCH']].forEach(([skin,name])=>{const b=document.createElement('button');b.className='bird-choice'+(options.skin===skin?' selected':'');const c=document.createElement('canvas');c.width=80;c.height=80;World.preview(c,skin);const txt=document.createElement('span');txt.textContent=name;b.append(c,txt);b.onclick=()=>{options.skin=skin;applySettings();wardrobe();};$('bird-choices').append(b);});}
 function archive() {
  const latest = dayNum(dateKey()) - 1;

@@ -1,21 +1,41 @@
-# Noillirk Seasons
+# Noillirk · The Daily Ascent
 
-Extract this ZIP and put its contents in your GitHub Pages publishing folder, with index.html at the top. Preserve assets/forest. No build step is needed.
+**Think of the answer everyone else would give. Then see how high you can fly.**
 
-For the earlier forest build, replace index.html, world.js, game.js and data.js. Add favicon.png and the included assets/forest PNGs.
+Noillirk is a daily word game where the most common answers send your bird the highest. Each flight has seven prompts, and you have 25 seconds to answer each one.
 
-The map follows the UTC calendar. Spring is March–May, summer is June–August, autumn is September–November, and winter is December–February. Mountains fade in above the initial landscape. Santa flies across once per flight at 3,000 m or higher during December when animations are on. Each season has three original parallax PNG layers. Mountains, weather, and Santa are drawn by world.js.
+## How to play
 
-December 25 has seven Christmas prompts in daily and archive modes. The favicon is an original pixel bird PNG.
+1. Start the **Daily Flight**.
+2. Read the prompt and type one answer. If it asks you to name a fruit, for example, you might go with “apple.”
+3. Submit your answer and watch your bird climb. Answers that rank higher in the game's curated lists earn more points and more altitude.
+4. Finish all seven rounds to see your score and share your result.
 
-Replace data.js and game.js to update the Christmas build. Replay celebrations in Themed Packs. Calendar dates use UTC; fixed dates take priority if they overlap Lunar New Year. Lunar New Year uses the browser Chinese calendar with a verified 2027 adjustment.
+| Answer tier | Points | Altitude gained |
+| --- | ---: | ---: |
+| Grey | +10 | 100 m |
+| Blue | +30 | 300 m |
+| Red | +60 | 600 m |
+| Purple | +85 | 850 m |
+| Gold | +100 | 1,000 m |
 
-To upgrade the Celebrations build to UTC, replace game.js and world.js.
+A perfect flight earns **700 points** and reaches **7,000 m**.
 
-To upgrade the UTC build, replace world.js and add the three sakura PNGs in assets/forest. Special scenes use UTC: February 14 has sakura trees, October 31 has flying ghosts, and December 31 has a night sky with fireworks.
+## Game modes
 
-Only New Year’s Day, Lunar New Year and Christmas automatically use holiday questions in Daily Flight and its archive. All celebration packs remain available in Themed Packs. To upgrade the Holiday Scenes build, replace game.js.
+- **Daily Flight** — A new puzzle unlocks at **00:00 UTC**. New Year’s Day, Lunar New Year, and Christmas get themed daily puzzles.
+- **Archive** — Replay past daily puzzles back to Flight #1. Archive runs don't affect your daily streak.
+- **Unlimited** — Play another flight whenever you want.
+- **Themed Packs** — Choose a set of questions by topic or celebration.
 
-Archive lists every past UTC date from Flight #1 (November 20, 2026). Replay by date or browse Older and Newer. Saved daily prompts are reused on that browser; other dates use the seeded schedule. Archive results are separate from the daily streak. To upgrade the Daily Holidays build, replace game.js and responsive.css.
+## Seasonal skies
 
-Seasonal Skies adds distinct mountain ranges to the forest maps, hot air balloons to spring, and planes above the open summer coast. To upgrade the Archive build, replace world.js.
+Fly over a flower-filled spring forest with hot air balloons, a summer coast with palm trees and passing planes, an autumn forest with falling leaves, or a snowy winter taiga. Each forest has its own mountain backdrop.
+
+Look for pink sakura on Valentine’s Day, drifting ghosts on Halloween, and fireworks on New Year’s Eve. During December, Santa and his reindeer can fly past once you reach **3,000 m** with animations enabled.
+
+## Run the game
+
+Open `index.html` in your browser. For GitHub Pages, place `index.html` and the accompanying game files in your publishing folder and keep the `assets/` folder structure intact. No build step is needed.
+
+The game is built with HTML, CSS, and JavaScript. Your daily progress and settings are saved in your browser. Answer rankings are curated for gameplay.

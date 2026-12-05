@@ -25,14 +25,14 @@ const World=(()=>{
   winter: ['assets/forest/winterdistant.png', 'assets/forest/wintercanopy.png', 'assets/forest/winterforeground.png'],
  };
  let month, occasion, season, forestLayers, santaStart = null;
- function refreshSeason() {
-  const now = new Date();
-  month = now.getUTCMonth() + 1;
+ function refreshSeason(now = new Date(), override) {
+  const manual = ['spring', 'summer', 'autumn', 'winter'].includes(override);
+  month = manual ? null : now.getUTCMonth() + 1;
   const day = now.getUTCDate();
   occasion = month === 2 && day === 14 ? 'valentine'
    : month === 10 && day === 31 ? 'halloween'
    : month === 12 && day === 31 ? 'fireworks' : null;
-  const next = occasion === 'valentine' ? 'sakura' : seasonFor(month);
+  const next = manual ? override : occasion === 'valentine' ? 'sakura' : seasonFor(month);
   if (next === season) return;
   season = next;
   forestLayers = forestSprites[season].map((src, index) => {
@@ -42,15 +42,25 @@ const World=(()=>{
    return {ground, offset, parallax, color: SEASONS[season].ground[index], image};
   });
  }
- function resetFlight() {
+ function resetFlight(date, override) {
   santaStart = null;
-  refreshSeason();
+  refreshSeason(date ? new Date(date + 'T00:00:00Z') : undefined, override);
  }
  refreshSeason();
  const colors={gold:['#f8d879','#e89c65','#fff0b3'],blue:['#86d9ec','#4b98c3','#d0f5ff'],rose:['#f08bad','#c55489','#ffe0e9']};
  const stars=Array.from({length:150},(_,i)=>({x:random(i+4),y:random(i*13+5),s:random(i+83)>.85?2:1,a:.15+random(i+900)*.35}));
  const clouds=Array.from({length:65},(_,i)=>({alt:100+i*110+random(i+72)*90,x:random(i*9+11),s:.5+random(i+30)*1.1,layer:i%3}));
- const milestones=[[120,'ABOVE THE TREETOPS'],[500,'A LITTLE ROOM TO BREATHE'],[1000,'THE CLOUDLINE'],[1700,'LEAVE THE WORLD BELOW'],[2500,'THE OPEN SKY'],[3400,'FOLLOW THE HIGH WINDS'],[4200,'ABOVE THE CLOUDS'],[5200,'THE UPPER BLUE'],[6200,'NOT MUCH COMPANY UP HERE'],[7000,'THE SUMMIT — A PERFECT FLIGHT']];
+ const altitudeFacts = [
+  [0, 'Takeoff', 'Your flight starts here.'],
+  [330, 'Eiffel Tower', 'The antenna reaches this high.'],
+  [828, 'Burj Khalifa', 'You’re level with its tip.'],
+  [1345, 'Ben Nevis', 'Britain’s highest summit.'],
+  [2917, 'Mount Olympus', 'The height of Mytikas, its highest peak.'],
+  [3776, 'Mount Fuji', 'Japan’s highest peak.'],
+  [5895, 'Kilimanjaro', 'Africa’s highest summit.'],
+  [6190, 'Denali', 'North America’s highest peak.'],
+  [7000, 'Perfect flight', 'Seven top answers get you here.'],
+ ];
  function random(n){return Math.abs(Math.sin(n*127.1+311.7)*43758.5453)%1;}
  function rect(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
  function polygon(c,pts){ctx.fillStyle=c;ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(Math.round(x),Math.round(y)):ctx.moveTo(Math.round(x),Math.round(y)));ctx.closePath();ctx.fill();}
@@ -219,7 +229,53 @@ const World=(()=>{
    ctx.drawImage(image, start, top, tileWidth, Math.ceil(image.height * scale));
   }
  }
- function drawRuler(t){let anchor=H*.40;const x=W-10;rect('#88abc84a',x,0,1,H);ctx.font='4px VT323';ctx.textAlign='right';for(let m=Math.floor((displayAlt-(H-anchor)/METRES)/20)*20;m<displayAlt+anchor/METRES+20;m+=20){if(m<0)continue;let y=anchor-(m-displayAlt)*METRES,major=m%100===0;rect('#8da4c35b',x-(major?5:2),y,major?6:3,1);if(major){ctx.fillStyle='#9bb0cd88';ctx.fillText(m.toLocaleString()+'m',x-7,y+1);}}ctx.textAlign='left';rect('#ef7b9b',x-8,anchor,8,1);polygon('#ef7b9b',[[x+1,anchor-2],[x+5,anchor],[x+1,anchor+2]]);ctx.fillStyle='#e983a2';ctx.font='4px VT323';ctx.fillText('YOU',x-16,anchor+1);}
+ function altitudeY(metres) {
+  return H * .40 + (displayAlt - metres) * METRES;
+ }
+ function drawAltitudeFacts() {
+  if (mode !== 'play' && mode !== 'result') return;
+  const inset = 5;
+  const maxWidth = Math.max(19, Math.min(68, Math.floor(W * .32) - 5));
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  altitudeFacts.forEach(([metres, name, fact], index) => {
+   const y = Math.round(altitudeY(metres));
+   if (y < H * .18 || y > H * .77) return;
+
+   const right = index % 2 === 1;
+   const x = right ? W - maxWidth - 15 : inset;
+   const textX = x + 3;
+   ctx.font = '6px VT323';
+   const lines = [];
+   let line = '';
+   for (const word of fact.split(' ')) {
+    const candidate = line ? line + ' ' + word : word;
+    if (line && ctx.measureText(candidate).width > maxWidth - 6) {
+     lines.push(line);
+     line = word;
+    } else line = candidate;
+   }
+   if (line) lines.push(line);
+
+   const height = 19 + lines.length * 6;
+   const top = Math.min(y - 7, Math.floor(H * .86) - height);
+   ctx.globalAlpha = Math.min(1, (y - H * .18) / 12, (H * .77 - y) / 12);
+   rect('#122338d9', x, top, maxWidth, height);
+   rect('#9edbb9', right ? x + maxWidth - 1 : x, top, 1, height);
+   rect('#9edbb9', right ? x + maxWidth : x - 3, y, 3, 1);
+   ctx.fillStyle = '#b6e5c7';
+   ctx.fillText(metres.toLocaleString('en-US') + ' m', textX, top + 2, maxWidth - 6);
+   ctx.font = '8px VT323';
+   ctx.fillStyle = '#fff3d7';
+   ctx.fillText(name, textX, top + 8, maxWidth - 6);
+   ctx.font = '6px VT323';
+   ctx.fillStyle = '#d7e6ee';
+   lines.forEach((text, i) => ctx.fillText(text, textX, top + 17 + i * 6, maxWidth - 6));
+  });
+  ctx.restore();
+ }
+ function drawRuler(t){let anchor=H*.40;const x=W-10;rect('#88abc84a',x,0,1,H);ctx.font='4px VT323';ctx.textAlign='right';for(let m=Math.floor((displayAlt-(H-anchor)/METRES)/20)*20;m<displayAlt+anchor/METRES+20;m+=20){if(m<0)continue;let y=altitudeY(m),major=m%100===0;rect('#8da4c35b',x-(major?5:2),y,major?6:3,1);if(major){ctx.fillStyle='#9bb0cd88';ctx.fillText(m.toLocaleString()+'m',x-7,y+1);}}ctx.textAlign='left';rect('#ef7b9b',x-8,anchor,8,1);polygon('#ef7b9b',[[x+1,anchor-2],[x+5,anchor],[x+1,anchor+2]]);ctx.fillStyle='#e983a2';ctx.font='4px VT323';ctx.fillText('YOU',x-16,anchor+1);}
  function draw(t){const amount=Math.min(displayAlt/7000,1);const sky=occasion==='fireworks'?['080d26','201d49','30224a']:SEASONS[season].sky;let top=mix(sky[0],'101e30',amount),bottom=mix(sky[1],'314c56',amount);const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,top);g.addColorStop(.6,bottom);g.addColorStop(1,mix(sky[2],'142d37',amount));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.globalAlpha=.12+amount*.7;stars.forEach((p,i)=>{if(lowPower&&i>55)return;let y=(p.y*H+displayAlt*.04*(i%2?1:.5))%(H+4);ctx.globalAlpha=(occasion==='fireworks'?.85:.12+amount*.7)*p.a*(motion?.7+.3*Math.sin(t+i):1);rect('#d3e4ee',p.x*W,y,p.s===2?1:1,1);});ctx.globalAlpha=1;
  if(occasion!=='fireworks'&&displayAlt<1500){let sy=H*.14+displayAlt*.12+cameraShift*.25;ctx.globalAlpha=Math.max(0,1-displayAlt/1500);polygon('#ecdb9f',[[W*.78-12,sy-8],[W*.78-8,sy-12],[W*.78+8,sy-12],[W*.78+12,sy-8],[W*.78+12,sy+8],[W*.78+8,sy+12],[W*.78-8,sy+12],[W*.78-12,sy+8]]);ctx.globalAlpha=1;}else if(occasion==='fireworks'||displayAlt>4400){const mx=W*.78,my=H*.17;ctx.globalAlpha=occasion==='fireworks'?.8:Math.min((displayAlt-4400)/1000,.8);rect('#c3d3e0',mx,my,8,13);rect('#c3d3e0',mx-3,my+3,14,7);rect(top,mx+4,my-1,9,13);ctx.globalAlpha=1;}
  clouds.forEach((p,i)=>{if(lowPower&&i%2)return;let y=H*.40+(displayAlt-p.alt)*METRES+cameraShift;if(y<-25||y>H+25)return;let drift=motion?t*(p.layer+1)*.35:0;let x=((p.x*(W+100)+drift)%(W+100))-50;cloud(x,y,p.s,p.layer);});
@@ -233,8 +289,8 @@ const World=(()=>{
  drawOccasion(t);
  drawSanta(t);
  for(let i=0;i<9;i++){let y=(random(i+890)*H+displayAlt*.04)%(H*.8)+10;let x=((random(i+309)*W+(motion?t*(i%2?2:-1):0))%(W+30)+W+30)%(W+30)-15;ctx.globalAlpha=.2;silhouette(x,y,.7+random(i+44)*.5,t+i);ctx.globalAlpha=1;}
- milestones.forEach(([m,label],i)=>{let y=H*.40+(displayAlt-m)*METRES+cameraShift;if(y<35||y>H-30)return;ctx.globalAlpha=.17;ctx.fillStyle='#b9dcdf';ctx.font='5px VT323';ctx.textAlign=i%2?'right':'left';ctx.fillText((i%2?'':'── ')+label+(i%2?' ──':''),i%2?W-24:14,y);ctx.textAlign='left';ctx.globalAlpha=1;});
  for(let i=0;i<(lowPower?8:24);i++){let y=(random(i+33)*H+(motion?t*2:0)+displayAlt*.08)%(H+10)-5,x=random(i+771)*W+Math.sin(t*.2+i)*3;ctx.globalAlpha=.15;rect('#d6e8ef',x,y,1,1);}ctx.globalAlpha=1;
+ drawAltitudeFacts();
  const elapsed=performance.now()-tweenStart,p=Motion.progress(elapsed,tweenPlan),enter=(performance.now()-poseStart)/1000;
  let targetX=mode==='result'?Math.max(16,W*.125):mode==='finish'?W*.84:mode==='home'?Math.max(16,W*.14):Math.max(16,W*.035),targetY=mode==='result'?(tweenPlan.golden?Math.min(H*.16,68):H*.23):mode==='finish'?H*.17:mode==='home'?H*.66:H*.85,pitch=0;
  if(!motion){birdX=targetX;birdY=targetY;}else if(journey&&landStart===null){

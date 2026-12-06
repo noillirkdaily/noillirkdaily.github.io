@@ -10,7 +10,19 @@ const World=(()=>{
   autumn: {sky: ['f3cea0', 'b67c59', '623c38'], ground: ['a8784a', '805437', '573e2c']},
   winter: {sky: ['c6e4f0', '7393b8', '435e7d'], ground: ['9bbdc9', 'c5dde0', 'e9f3f3']},
  };
- function seasonFor(month) {
+ const southernZones = /^(Australia\/(?!Darwin|Lindeman)|Antarctica\/|America\/(?:Argentina\/|Santiago$|Punta_Arenas$|Montevideo$|Buenos_Aires$)|Africa\/Johannesburg$|Pacific\/(?:Auckland|Chatham)$|NZ(?:-CHAT)?$)/;
+ const tropicalZones = /^(Asia\/(?:Singapore|Kuala_Lumpur|Kuching|Jakarta|Pontianak|Makassar|Jayapura|Manila|Phnom_Penh|Vientiane|Ho_Chi_Minh|Saigon|Colombo)|Australia\/(?:Darwin|Lindeman)|Pacific\/(?:Guam|Fiji|Honolulu|Port_Moresby|Tahiti)|Africa\/(?:Nairobi|Dar_es_Salaam|Kampala)|America\/(?:Lima|Bogota|Guayaquil|Panama|Manaus|Belem|Fortaleza|Recife|Bahia|Costa_Rica))$/;
+ function sceneryRegion() {
+  if (['north', 'south', 'thailand', 'tropical'].includes(regionPreference)) return regionPreference;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  if (zone === 'Asia/Bangkok') return 'thailand';
+  if (tropicalZones.test(zone)) return 'tropical';
+  return southernZones.test(zone) ? 'south' : 'north';
+ }
+ function seasonFor(month, region) {
+  if (region === 'thailand') return month >= 3 && month <= 5 ? 'summer' : 'spring';
+  if (region === 'tropical') return 'spring';
+  if (region === 'south') month = (month + 5) % 12 + 1;
   if (month === 12 || month <= 2) return 'winter';
   if (month <= 5) return 'spring';
   if (month <= 8) return 'summer';
@@ -25,14 +37,35 @@ const World=(()=>{
   winter: ['assets/forest/winterdistant.png', 'assets/forest/wintercanopy.png', 'assets/forest/winterforeground.png'],
  };
  let month, occasion, season, forestLayers, santaStart = null;
- function refreshSeason(now = new Date(), override) {
+ let regionPreference = 'auto', sceneDate, sceneOverride, tropicalRain = false;
+ let skyMinute = null, localLight = {night: 0, twilight: 0, sunset: false};
+ function skyLight() {
+  if (occasion === 'fireworks') return {night: 1, twilight: 0, sunset: false};
+  const now = Date.now(), minute = Math.floor(now / 60000);
+  if (minute === skyMinute) return localLight;
+  skyMinute = minute;
+  const local = new Date(now);
+  const hour = local.getHours() + local.getMinutes() / 60;
+  const dawn = Motion.ease((hour - 5) / 3);
+  const dusk = Motion.ease((hour - 17) / 3);
+  const daylight = dawn * (1 - dusk);
+  localLight = {night: 1 - daylight,
+   twilight: Math.max(0, 1 - Math.min(Math.abs(hour - 6.5), Math.abs(hour - 18.5)) / 1.5),
+   sunset: hour >= 12};
+  return localLight;
+ }
+ function refreshSeason(archiveDate, override) {
+  const now = archiveDate || new Date();
   const manual = ['spring', 'summer', 'autumn', 'winter'].includes(override);
   month = manual ? null : now.getUTCMonth() + 1;
   const day = now.getUTCDate();
   occasion = month === 2 && day === 14 ? 'valentine'
    : month === 10 && day === 31 ? 'halloween'
    : month === 12 && day === 31 ? 'fireworks' : null;
-  const next = manual ? override : occasion === 'valentine' ? 'sakura' : seasonFor(month);
+  const region = sceneryRegion();
+  const seasonMonth = (archiveDate ? now.getUTCMonth() : now.getMonth()) + 1;
+  tropicalRain = !manual && region === 'thailand' && seasonMonth >= 6 && seasonMonth <= 10;
+  const next = manual ? override : occasion === 'valentine' ? 'sakura' : seasonFor(seasonMonth, region);
   if (next === season) return;
   season = next;
   forestLayers = forestSprites[season].map((src, index) => {
@@ -44,7 +77,9 @@ const World=(()=>{
  }
  function resetFlight(date, override) {
   santaStart = null;
-  refreshSeason(date ? new Date(date + 'T00:00:00Z') : undefined, override);
+  sceneDate = date ? new Date(date + 'T00:00:00Z') : undefined;
+  sceneOverride = override;
+  refreshSeason(sceneDate, sceneOverride);
  }
  refreshSeason();
  const colors={gold:['#f8d879','#e89c65','#fff0b3'],blue:['#86d9ec','#4b98c3','#d0f5ff'],rose:['#f08bad','#c55489','#ffe0e9']};
@@ -66,7 +101,7 @@ const World=(()=>{
  function polygon(c,pts){ctx.fillStyle=c;ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(Math.round(x),Math.round(y)):ctx.moveTo(Math.round(x),Math.round(y)));ctx.closePath();ctx.fill();}
  function mix(a,b,t){let ac=a.match(/\w\w/g).map(h=>parseInt(h,16)),bc=b.match(/\w\w/g).map(h=>parseInt(h,16));return '#'+ac.map((c,i)=>Math.round(c+(bc[i]-c)*t).toString(16).padStart(2,'0')).join('');}
  function resize(){const box=canvas.getBoundingClientRect();W=Math.max(1,Math.ceil(box.width/3));H=Math.max(1,Math.ceil(box.height/3));canvas.width=W;canvas.height=H;ctx.imageSmoothingEnabled=false;if(!birdX){birdX=W*.14;birdY=H*.66;poseFromX=birdX;poseFromY=birdY;poseStart=performance.now()-900;}}
- function cloud(x,y,s,layer){ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(s,s);ctx.globalAlpha=layer===0?.22:layer===1?.35:.55;const dark=displayAlt>3300?'#7f9dbd':'#c5dbb4',light=displayAlt>3300?'#a7bbd5':'#f1f6da';polygon(dark,[[0,14],[4,14],[4,9],[11,9],[11,5],[19,5],[19,1],[27,1],[27,5],[33,5],[33,10],[43,10],[43,14],[50,14],[50,18],[0,18]]);rect(light,11,9,7,2);rect(light,20,5,6,2);rect(light,5,14,34,1);ctx.restore();}
+ function cloud(x,y,s,layer,night){ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(s,s);ctx.globalAlpha=layer===0?.22:layer===1?.35:.55;const dark=mix(displayAlt>3300?'7f9dbd':'c5dbb4','293654',night),light=mix(displayAlt>3300?'a7bbd5':'f1f6da','7183a4',night);polygon(dark,[[0,14],[4,14],[4,9],[11,9],[11,5],[19,5],[19,1],[27,1],[27,5],[33,5],[33,10],[43,10],[43,14],[50,14],[50,18],[0,18]]);rect(light,11,9,7,2);rect(light,20,5,6,2);rect(light,5,14,34,1);ctx.restore();}
  function feather(x,y,s,color){ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(s,s);polygon(color,[[0,0],[3,1],[5,4],[4,8],[2,11],[0,10],[-1,7],[-1,4]]);rect('#d1e9ec',1,3,1,9);ctx.restore();}
  function drawBird(c,x,y,s,time,palette=colors[skin],type=0){c.save();c.translate(Math.round(x),Math.round(y));c.scale(s,s);const [body,wing,light]=palette;const f=Math.floor(time*7)%3;c.fillStyle='#101c30';c.fillRect(-8,-2,3,5);c.fillRect(-6,-5,13,11);c.fillRect(-2,-8,10,7);c.fillRect(4,3,2,4);c.fillStyle=body;c.fillRect(-5,-3,11,8);c.fillRect(-1,-7,8,7);c.fillStyle=light;c.fillRect(0,0,6,4);c.fillRect(1,-6,5,2);c.fillStyle=wing;if(f===0){c.fillRect(-5,-9,3,10);c.fillRect(-8,-12,3,8);}else if(f===1){c.fillRect(-7,-3,7,5);c.fillRect(-10,-2,4,3);}else{c.fillRect(-5,0,4,8);c.fillRect(-8,5,4,5);}c.fillStyle='#ec856d';c.fillRect(7,-4,4,2);c.fillStyle='#101c30';c.fillRect(4,-5,2,2);c.fillStyle='#f9f0d3';c.fillRect(4,-6,1,1);if(type>=3){c.fillStyle=light;c.fillRect(0,-10,2,3);c.fillRect(3,-11,2,4);c.fillRect(6,-10,2,3);}c.restore();}
  function silhouette(x,y,s,t){ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(s,s);const a=Math.sin(t*3)>0?1:-1;rect('#102940',0,0,3,1);rect('#102940',-3,a,3,1);rect('#102940',3,a,3,1);rect('#102940',-5,2*a,2,1);rect('#102940',6,2*a,2,1);ctx.restore();}
@@ -131,8 +166,17 @@ const World=(()=>{
   ctx.globalAlpha = 1;
  }
  function drawWeather(t) {
-  if (season !== 'winter' && season !== 'autumn') return;
-  const winter = season === 'winter';
+  if (tropicalRain && occasion !== 'halloween') {
+   ctx.globalAlpha = .28;
+   for (let i = 0; i < (lowPower ? 12 : 34); i++) {
+    const y = (random(i + 80) * H + t * (30 + random(i + 920) * 40)) % H;
+    const x = (random(i + 997) * W + y * .22) % W;
+    rect('#aad8cf', x, y, 1, 3);
+   }
+   ctx.globalAlpha = 1;
+  }
+  if (season !== 'winter' && season !== 'autumn' && occasion !== 'halloween') return;
+  const winter = season === 'winter' && occasion !== 'halloween';
   const leafColors = ['#f2bd51', '#f18039', '#d94d3b'];
   ctx.globalAlpha = winter ? .67 : .8;
   for (let i = 0; i < (lowPower ? 16 : winter ? 65 : 36); i++) {
@@ -276,11 +320,40 @@ const World=(()=>{
   ctx.restore();
  }
  function drawRuler(t){let anchor=H*.40;const x=W-10;rect('#88abc84a',x,0,1,H);ctx.font='4px VT323';ctx.textAlign='right';for(let m=Math.floor((displayAlt-(H-anchor)/METRES)/20)*20;m<displayAlt+anchor/METRES+20;m+=20){if(m<0)continue;let y=altitudeY(m),major=m%100===0;rect('#8da4c35b',x-(major?5:2),y,major?6:3,1);if(major){ctx.fillStyle='#9bb0cd88';ctx.fillText(m.toLocaleString()+'m',x-7,y+1);}}ctx.textAlign='left';rect('#ef7b9b',x-8,anchor,8,1);polygon('#ef7b9b',[[x+1,anchor-2],[x+5,anchor],[x+1,anchor+2]]);ctx.fillStyle='#e983a2';ctx.font='4px VT323';ctx.fillText('YOU',x-16,anchor+1);}
- function draw(t){const amount=Math.min(displayAlt/7000,1);const sky=occasion==='fireworks'?['080d26','201d49','30224a']:SEASONS[season].sky;let top=mix(sky[0],'101e30',amount),bottom=mix(sky[1],'314c56',amount);const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,top);g.addColorStop(.6,bottom);g.addColorStop(1,mix(sky[2],'142d37',amount));ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.globalAlpha=.12+amount*.7;stars.forEach((p,i)=>{if(lowPower&&i>55)return;let y=(p.y*H+displayAlt*.04*(i%2?1:.5))%(H+4);ctx.globalAlpha=(occasion==='fireworks'?.85:.12+amount*.7)*p.a*(motion?.7+.3*Math.sin(t+i):1);rect('#d3e4ee',p.x*W,y,p.s===2?1:1,1);});ctx.globalAlpha=1;
- if(occasion!=='fireworks'&&displayAlt<1500){let sy=H*.14+displayAlt*.12+cameraShift*.25;ctx.globalAlpha=Math.max(0,1-displayAlt/1500);polygon('#ecdb9f',[[W*.78-12,sy-8],[W*.78-8,sy-12],[W*.78+8,sy-12],[W*.78+12,sy-8],[W*.78+12,sy+8],[W*.78+8,sy+12],[W*.78-8,sy+12],[W*.78-12,sy+8]]);ctx.globalAlpha=1;}else if(occasion==='fireworks'||displayAlt>4400){const mx=W*.78,my=H*.17;ctx.globalAlpha=occasion==='fireworks'?.8:Math.min((displayAlt-4400)/1000,.8);rect('#c3d3e0',mx,my,8,13);rect('#c3d3e0',mx-3,my+3,14,7);rect(top,mx+4,my-1,9,13);ctx.globalAlpha=1;}
- clouds.forEach((p,i)=>{if(lowPower&&i%2)return;let y=H*.40+(displayAlt-p.alt)*METRES+cameraShift;if(y<-25||y>H+25)return;let drift=motion?t*(p.layer+1)*.35:0;let x=((p.x*(W+100)+drift)%(W+100))-50;cloud(x,y,p.s,p.layer);});
+ function draw(t) {
+  const amount = Math.min(displayAlt / 7000, 1);
+  const {night, twilight, sunset} = skyLight();
+  const sky = SEASONS[season].sky;
+  const daylightTop = mix(sky[0], '9382a7', twilight * .65).slice(1);
+  const daylightBottom = mix(sky[1], sunset ? 'ee9467' : 'f3ae94', twilight * .85).slice(1);
+  const top = mix(mix(daylightTop, '101e30', amount).slice(1), '080d26', night);
+  const bottom = mix(mix(daylightBottom, '314c56', amount).slice(1), '201d49', night);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top);
+  g.addColorStop(.6, bottom);
+  g.addColorStop(1, mix(mix(sky[2], '142d37', amount).slice(1), '30224a', night));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  stars.forEach((p,i)=>{
+   if(lowPower&&i>55)return;
+   const y = (p.y * H + displayAlt * .04 * (i%2 ? 1 : .5)) % (H+4);
+   ctx.globalAlpha = (.06 + night*.79) * p.a * (motion ? .7+.3*Math.sin(t+i) : 1);
+   rect('#d3e4ee', p.x*W, y, 1, 1);
+  });
+  if (night < 1 && displayAlt < 1500) {
+   const x=W*(sunset?.22:.78), y=H*(.14+twilight*.25)+displayAlt*.12+cameraShift*.25;
+   ctx.globalAlpha=(1-night)*Math.max(0,1-displayAlt/1500);
+   polygon('#ecdb9f',[[x-12,y-8],[x-8,y-12],[x+8,y-12],[x+12,y-8],[x+12,y+8],[x+8,y+12],[x-8,y+12],[x-12,y+8]]);
+  }
+  if (night > .12) {
+   const x=W*.78,y=H*.17;
+   ctx.globalAlpha=night*.88;
+   polygon('#c3d3e0',[[x+5,y-6],[x+2,y-2],[x+2,y+4],[x+6,y+8],[x+11,y+8],[x+7,y+12],[x,y+12],[x-4,y+8],[x-5,y],[x-1,y-5]]);
+  }
+  ctx.globalAlpha=1;
+ clouds.forEach((p,i)=>{if(lowPower&&i%2)return;let y=H*.40+(displayAlt-p.alt)*METRES+cameraShift;if(y<-25||y>H+25)return;let drift=motion?t*(p.layer+1)*.35:0;let x=((p.x*(W+100)+drift)%(W+100))-50;cloud(x,y,p.s,p.layer,night);});
  ctx.save();
- if (occasion === 'fireworks') ctx.filter = 'brightness(0.42) saturate(0.78)';
+ if (night > .02) ctx.filter = `brightness(${1 - night * .58}) saturate(${1 - night * .22})`;
  drawMountains();
  drawLand();
  ctx.restore();
@@ -321,7 +394,12 @@ const World=(()=>{
  function land(elapsed=0){if(landStart!==null)return;landStart=performance.now()-Math.max(0,elapsed);poseFromX=birdX;poseFromY=birdY;}
  function celebrate(pts){if(!motion)return;for(let i=0;i<18+pts/3;i++)burst.push({x:W*.5,y:H*.3,vx:(random(i+pts*2)-.5)*1.4,vy:(random(i+pts*3)-.5)*1.4,life:35+random(i+999)*50,c:i%3?'#f3cc7d':'#87dfeb'});const z=Math.floor(alt/1000);if(z>zone&&z>0){zone=z;const el=document.getElementById('zone-name');el.textContent=z>=7?'THE SUMMIT':z>=5?'THE UPPER BLUE':z>=3?'ABOVE THE CLOUDS':'THE OPEN SKY';el.classList.remove('show');void el.offsetWidth;el.classList.add('show');}}
  function setMode(m){if(m!==mode){chipFollow=null;poseFromX=birdX;poseFromY=birdY;poseStart=performance.now();poseDuration=m==='play'?3000:900;poseDelay=0;cameraFrom=cameraShift;cameraTo=m==='result'?-H*.20:0;cameraStart=performance.now();cameraDuration=3000;journey=false;landStart=null;}mode=m;}
- function settings(o){motion=o.motion!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches;lowPower=!!o.lowPower;skin=o.skin||'gold';}
+ function settings(o){
+  if (regionPreference !== (o.sceneryRegion || 'auto')) {
+   regionPreference = o.sceneryRegion || 'auto';
+   refreshSeason(sceneDate, sceneOverride);
+  }
+  motion=o.motion!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches;lowPower=!!o.lowPower;skin=o.skin||'gold';}
  function tier(canvas,pts){const c=canvas.getContext('2d');c.clearRect(0,0,80,80);if(pts===0){c.fillStyle='#7d8ba4';c.fillRect(23,49,33,4);c.fillRect(27,53,25,4);c.fillStyle='#b0bfd1';c.fillRect(39,22,4,28);c.fillRect(34,26,4,15);c.fillRect(43,26,4,12);c.fillRect(30,30,4,7);return;}const color=pts===100?['#f8d985','#df9b68','#fff0bc']:pts>=85?['#9d7bff','#7952b2','#e4cfff']:pts>=60?['#f18a8c','#c25177','#ffd4b0']:pts>=30?['#4de3ff','#467fc0','#d5eaff']:pts>0?['#8fa3c4','#687686','#e0e5eb']:['#7a8ba5','#55617d','#b0bbca'];if(pts>=60){c.save();c.fillStyle=color[1];c.fillRect(9,29,12,5);c.fillRect(15,34,12,5);c.fillRect(21,39,12,5);c.fillRect(49,34,12,5);c.fillRect(55,29,12,5);c.fillRect(61,24,7,5);c.restore();}drawBird(c,40,42,2,0,color,pts>=85?3:0);}
  new ResizeObserver(resize).observe(canvas);resize();requestAnimationFrame(loop);
  function preview(canvas,skin){const c=canvas.getContext('2d');c.clearRect(0,0,80,80);drawBird(c,40,42,2,0,colors[skin]);}
